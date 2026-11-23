@@ -1,0 +1,9 @@
+pandas
+numpy
+statsmodels
+openpyxl
+fastapi
+uvicorn[standard]
+scikit-learn
+tensorflow
+prophet
