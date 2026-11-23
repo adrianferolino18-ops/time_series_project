@@ -31,6 +31,7 @@
   </header>
 
   <div id="alert" class="hidden rounded-lg px-4 py-3 mb-5 text-sm border"></div>
+  <div id="months" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5"></div>
 
   <section class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5" id="stats"></section>
 
@@ -96,11 +97,24 @@ function render(p) {
       <div class="text-lg font-semibold text-white">${value}</div>
       <div class="text-xs text-slate-500">${sub}</div>
     </div>`;
+
+  const fm = (d) => new Date(d + "T00:00:00Z").toLocaleString("en", { month: "short", year: "numeric", timeZone: "UTC" });
+  const hold = `${fm(p.test_predictions[0].date)} - ${fm(p.test_predictions[p.test_predictions.length - 1].date)} holdout`;
+
   $("stats").innerHTML =
     stat("Latest actual", fmt(last.value), `${last.date.slice(0, 7)} · ${p.unit}`) +
-    stat("MAE", fmt(p.metrics.mae), "May–Aug 2026 holdout") +
-    stat("RMSE", fmt(p.metrics.rmse), "May–Aug 2026 holdout") +
-    stat("MAPE", p.metrics.mape.toFixed(2) + "%", "May–Aug 2026 holdout");
+    stat("MAE", fmt(p.metrics.mae), hold) +
+    stat("RMSE", fmt(p.metrics.rmse), hold) +
+    stat("MAPE", p.metrics.mape.toFixed(2) + "%", hold);
+
+  const month_style = { critical: "border-red-500/40 text-red-300", watch: "border-amber-500/40 text-amber-300", normal: "border-emerald-500/30 text-emerald-300" };
+  const month_label = { critical: "Critical", watch: "Watch", normal: "Normal" };
+  $("months").innerHTML = p.alert.months.map((m) => `
+    <div class="rounded-xl bg-[#111823] border px-4 py-3 ${month_style[m.level]}">
+      <div class="text-xs text-slate-400">${fm(m.date)} forecast</div>
+      <div class="text-lg font-semibold">${fmt(m.yhat)}</div>
+      <div class="text-xs">${month_label[m.level]}</div>
+    </div>`).join("");
 
   // Series. Forecast/holdout lines start at the last known actual so the lines connect.
   const hist = p.history.map((r) => [ts(r.date), r.value]);

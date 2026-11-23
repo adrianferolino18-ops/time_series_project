@@ -13,7 +13,7 @@ UNIT = "metric tons"
 SECTORS = {
     "household": {"label": "Household", "threshold": 100_000},
     "commercial": {"label": "Commercial", "threshold": 150_000},
-    "nfa": {"label": "NFA", "threshold": 50_000},
+    "nfa": {"label": "NFA", "threshold": 287_000},
 }
 # RUNNERS = {"arima": run_arima, "prophet": run_prophet, "lstm": run_lstm}
 RUNNERS = {"arima": run_arima}
@@ -26,17 +26,25 @@ _cache: dict[tuple, dict] = {}
 _lock = Lock()
 
 
-def _alert(forecast: list[dict], threshold: float) -> dict:
-    below = [f for f in forecast if f["yhat"] < threshold]
+def _level(value: float, threshold: float) -> str:
+    if value < threshold:
+        return "critical"
+    if value < threshold * (1 + WATCH_MARGIN):
+        return "watch"
+    return "normal"
 
+
+def _alert(forecast: list[dict], threshold: float) -> dict:
+    months = [{"date": f["date"], "yhat": f["yhat"], "level": _level(f["yhat"], threshold)} for f in forecast]
+    below = [m for m in months if m["level"] == "critical"]
     if below:
-        return {"level": "critical", "first_breach": below[0]["date"],
+        return {"level": "critical", "first_breach": below[0]["date"], "months": months,
                 "message": f"Projected stock falls below the buffer level in {below[0]['date'][:7]}."}
     lowest = min(forecast, key=lambda f: f["yhat"])
-    if lowest["yhat"] < threshold * (1 + WATCH_MARGIN):
-        return {"level": "watch", "first_breach": None,
-                "message": f"Project stock near the buffer level in {lowest['date'][:7]}."}
-    return {"level": "normal", "first_breach": None,
+    if any(m["level"] == "watch" for m in months):
+        return {"level": "watch", "first_breach": None, "months": months,
+                "message": f"Projected stock is near the buffer level in {lowest['date'][:7]}."}
+    return {"level": "normal", "first_breach": None, "months": months,
             "message": "Projected stock stays above the buffer level."}
 
 
