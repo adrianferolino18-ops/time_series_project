@@ -5,6 +5,7 @@ from fastapi.staticfiles import StaticFiles
 # from lstm_model import run_lstm
 # from prophet_model import run_prophet
 from arima_model import run_arima
+from lstm import run_lstm
 from pipeline import load_sector_series
 
 UNIT = "metric tons"
@@ -16,7 +17,7 @@ SECTORS = {
     "nfa": {"label": "NFA", "threshold": 50_000},
 }
 # RUNNERS = {"arima": run_arima, "prophet": run_prophet, "lstm": run_lstm}
-RUNNERS = {"arima": run_arima}
+RUNNERS = {"arima": run_arima, "lstm": run_lstm}
 WATCH_MARGIN = 0.10 #watch if forecast is close within 10% above the threshold
 
 app = FastAPI(title="Rice Stock Forecast API")
