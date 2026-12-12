@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin: post monthly rice stock</title><link href="index.css" rel="stylesheet">
+<style>.form{display:grid;gap:12px;max-width:460px}.form label{display:grid;gap:4px;font-size:14px;color:var(--text-soft)}
+.form input{padding:10px 12px;border:1px solid var(--border);border-radius:var(--radius-control);font:inherit}
+.btn{padding:11px 16px;border:0;border-radius:var(--radius-control);background:var(--primary);color:#fff;font:inherit;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:8px;border-bottom:1px solid var(--border);text-align:right}th:first-child,td:first-child{text-align:left}
+.msg{padding:10px 12px;border-radius:var(--radius-control);margin-top:12px}.ok{background:var(--normal-bg);color:var(--normal-text)}.err{background:var(--critical-bg);color:var(--critical-text)}</style></head>
+<body><main class="page">
+<header class="header"><div><h1 class="title">Post monthly rice stock</h1>
+<p class="subtitle">Add the latest PSA month. Forecasts retrain automatically on the next dashboard load. <a href="/">Back to dashboard</a></p></div></header>
+<section class="card" style="padding:24px;margin-bottom:16px"><div class="form">
+<label>Admin token<input id="token" type="password" autocomplete="off"></label>
+<label>Month<input id="month" type="month"></label>
+<label>Household stock (metric tons)<input id="household" type="number" min="0" step="any"></label>
+<label>Commercial stock (metric tons)<input id="commercial" type="number" min="0" step="any"></label>
+<label>NFA stock (metric tons)<input id="nfa" type="number" min="0" step="any"></label>
+<button class="btn" id="save">Save month</button>
+<label>Or upload a CSV (month,household,commercial,nfa)<input id="csv" type="file" accept=".csv"></label>
+<button class="btn" id="up">Upload CSV</button><div id="msg" hidden></div></div></section>
+<section class="card" style="padding:24px"><h3 style="margin-top:0">Last 12 months in the database</h3>
+<table><thead><tr><th>Month</th><th>Household</th><th>Commercial</th><th>NFA</th><th>Source</th></tr></thead><tbody id="rows"></tbody></table></section>
+</main><script>
+const $=id=>document.getElementById(id), H=()=>({"X-Admin-Token":$("token").value});
+const n=v=>new Intl.NumberFormat("en-PH",{maximumFractionDigits:0}).format(v);
+function say(t,ok){const m=$("msg");m.hidden=false;m.className="msg "+(ok?"ok":"err");m.textContent=t}
+async function call(url,opt){const r=await fetch(url,opt),j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(typeof j.detail==="string"?j.detail:"Request failed ("+r.status+")");return j}
+async function refresh(){try{const d=await call("/api/admin/records",{headers:H()});
+$("rows").innerHTML=d.map(r=>`<tr><td>${r.month}</td><td>${n(r.household)}</td><td>${n(r.commercial)}</td><td>${n(r.nfa)}</td><td>${r.source}</td></tr>`).join("")}catch(e){}}
+$("save").onclick=async()=>{try{const b={month:$("month").value,household:+$("household").value,commercial:+$("commercial").value,nfa:+$("nfa").value};
+if(!b.month||!$("household").value||!$("commercial").value||!$("nfa").value)throw new Error("Fill in the month and all three sectors.");
+const j=await call("/api/admin/stock",{method:"POST",headers:{...H(),"Content-Type":"application/json"},body:JSON.stringify(b)});
+say(`Month ${j.month} ${j.status}.`,true);refresh()}catch(e){say(e.message,false)}};
+$("up").onclick=async()=>{try{const f=$("csv").files[0];if(!f)throw new Error("Choose a CSV file first.");const fd=new FormData();fd.append("file",f);
+const j=await call("/api/admin/upload",{method:"POST",headers:H(),body:fd});say(`${j.rows.length} row(s) processed.`,true);refresh()}catch(e){say(e.message,false)}};
+$("token").onchange=refresh;
+</script></body></html>

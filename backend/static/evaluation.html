@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Model evaluation</title><link href="index.css" rel="stylesheet">
+<style>
+.sec{padding:24px;margin-bottom:16px}.sec h3{margin:0 0 4px;font-size:1.05rem}.cap{margin:0 0 14px;font-size:.875rem;color:var(--text-muted)}
+.wrap{overflow-x:auto}table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{padding:9px 10px;border-bottom:1px solid var(--border);text-align:right;white-space:nowrap}
+th{font-weight:600;color:var(--text-soft);font-size:12px}th.l,td.l{text-align:left}.tight th,.tight td{padding:9px 6px;font-size:13px}
+.pill{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:999px;font-size:11px;background:var(--normal-pill-bg);color:var(--normal-pill-text)}
+.good{color:var(--normal-text);font-weight:600}.bad{color:var(--critical-text);font-weight:600}.na{color:var(--text-faint)}
+.notes{margin:0;padding-left:18px;font-size:.875rem;color:var(--text-soft);line-height:1.7}
+.bar{display:flex;gap:10px;align-items:center}.link{text-decoration:none;display:inline-flex;align-items:center}
+</style></head>
+<body><main class="page">
+<header class="header"><div><h1 class="title">Model evaluation</h1>
+<p class="subtitle" id="sub">Rolling-origin results by sector, model, policy period, and forecast horizon</p></div>
+<div class="bar"><a href="/" class="select link">Dashboard</a><a href="/admin.html" class="select link">Admin</a></div></header>
+<div id="content" class="card sec">Loading evaluation results...</div>
+</main><script>
+const SECTORS={household:"Household",commercial:"Commercial",nfa:"NFA"};
+const MODELS={lstm:"LSTM",arima:"ARIMA",prophet:"Prophet"};
+const PERIODS={pre_rtl:"Pre-RTL (2010 to 2018)",post_rtl:"Post-RTL (2020 onward)"};
+const nf=(d)=>new Intl.NumberFormat("en-PH",{minimumFractionDigits:d,maximumFractionDigits:d});
+const f0=v=>v==null?"n/a":nf(0).format(v), f2=v=>v==null?"n/a":nf(2).format(v);
+const sgn=v=>v==null?"n/a":(v>0?"+":"")+f2(v);
+const sec=(title,cap,html)=>`<section class="card sec"><h3>${title}</h3><p class="cap">${cap}</p><div class="wrap">${html}</div></section>`;
+const tbl=(head,rows,nl=2,cls="")=>`<table class="${cls}"><thead><tr>${head.map((h,i)=>`<th class="${i<nl?"l":""}">${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+const tr=(c,nl=2)=>`<tr>${c.map((x,i)=>`<td class="${i<nl?"l":""}">${x}</td>`).join("")}</tr>`;
+const SHORT={pre_rtl:"Pre-RTL",post_rtl:"Post-RTL"};
+
+function render(d){
+  if(!d.available){
+    return `<h3>No evaluation results yet</h3><p class="cap">Run <code>python evaluate_rtl.py --models arima prophet lstm</code> in the backend folder, then reload this page. Missing: ${d.missing.join(", ")}.</p>`;
+  }
+  document.getElementById("sub").textContent=
+    `Rolling-origin evaluation. Models: ${d.models.map(m=>MODELS[m]||m).join(", ")}. Last run ${d.generated}.`;
+
+  const t6=sec("Accuracy by sector, period, and model",
+    "RMSE and MAE are in metric tons, MAPE in percent. Values are averaged over the forecast horizons. The highlighted model has the lowest RMSE in its sector and period. Use RMSE and MAE for NFA, because MAPE is unstable when stock is close to zero.",
+    tbl(["Sector","Period","Model","RMSE","MAE","MAPE (%)"],d.summary.map(r=>tr([
+      SECTORS[r.sector]||r.sector,PERIODS[r.period]||r.period,
+      (MODELS[r.model]||r.model)+(r.best?'<span class="pill">Lowest RMSE</span>':""),
+      f0(r.rmse),f0(r.mae),f2(r.mape)],3))),3);
+
+  const t7=d.period_change.some(r=>r.change!=null)?sec("Before and after the Rice Tariffication Law",
+    "MAPE (%) in each period. A negative change means the model was more accurate after the law. This describes forecast performance only and does not show that the law caused the change.",
+    tbl(["Sector","Model","Pre-RTL","Post-RTL","Change"],d.period_change.map(r=>tr([
+      SECTORS[r.sector]||r.sector,MODELS[r.model]||r.model,f2(r.pre_rtl),f2(r.post_rtl),
+      `<span class="${r.change>0?"bad":"good"}">${sgn(r.change)}</span>`])))):"";
+
+  const t8=sec("Accuracy by forecast horizon",
+    "MAE in metric tons for each number of months ahead, with both periods combined. Origins are spaced 3 months apart, so each horizon is tested on a fixed set of calendar months. The longest horizon shares its months with the shortest, so the pattern is partly mixed with the time of year.",
+    tbl(["Sector","Model"].concat(d.horizons.map(h=>h+(h===1?" month":" months"))),d.horizon.map(r=>tr(
+      [SECTORS[r.sector]||r.sector,MODELS[r.model]||r.model].concat(d.horizons.map(h=>f0(r[String(h)])))))));
+
+  const t9=sec("Early-warning reliability",
+    "A warning is raised when a forecast falls below the sector's critical level. A breach is when the actual stock falls below it. Counts are forecast-target pairs. Where no breach occurred, recall, false-alarm rate, and lead time cannot be computed.",
+    tbl(["Sector","Period","Model","Critical level","Breaches","Warnings","Caught","Missed","False alarms","Recall","False-alarm rate","Lead time (months)"],
+      d.warning.map(r=>{const none=!r.actual_breaches;const v=x=>none||x==null?'<span class="na">n/a</span>':f2(x);
+        return tr([SECTORS[r.sector]||r.sector,SHORT[r.period]||r.period,MODELS[r.model]||r.model,f0(r.threshold),
+          r.actual_breaches,r.warnings,r.caught,r.missed,r.false_alarms,v(r.recall),v(r.false_alarm_rate),v(r.lead_time_months)],3);}),3,"tight"));
+
+  const o=d.origins||{};
+  const notes=sec("How to read these results","",
+    `<ul class="notes">
+      <li>Each sector has ${o.pre_rtl??"?"} forecast origins before the law and ${o.post_rtl??"?"} after it, so a few unusual months can change the averages.</li>
+      <li>The year 2019 is excluded. Each period is evaluated on its own series.</li>
+      <li>Differences between models, periods, and horizons are descriptive. No significance test was applied.</li>
+      <li>The dashboard forecasts use the full history. These results come from the evaluation script (evaluate_rtl.py).</li>
+    </ul>`);
+  return [t6,t7,t8,t9,notes].join("");
+}
+
+fetch("/api/evaluation").then(r=>r.json()).then(d=>{
+  const el=document.getElementById("content");
+  el.outerHTML=`<div id="content">${render(d)}</div>`;
+}).catch(()=>{document.getElementById("content").textContent="Could not load the evaluation results.";});
+</script></body></html>

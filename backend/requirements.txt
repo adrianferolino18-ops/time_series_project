@@ -7,3 +7,8 @@ uvicorn[standard]
 scikit-learn
 tensorflow
 prophet
+sqlalchemy
+pymysql
+python-multipart
+pytest
+httpx
