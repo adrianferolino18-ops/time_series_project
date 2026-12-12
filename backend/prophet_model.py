@@ -14,7 +14,7 @@ def _build_model() -> Prophet:
         weekly_seasonality = False,
         daily_seasonality = False,
         seasonality_mode = "additive", #try "multiplicative" if seasonal swings grow with the level
-        changepoint_prior_scale = 0.05 #raise (e.g. 0.1-0.5) for a more flexible trend
+        changepoint_prior_scale = 0.05, #raise (e.g. 0.1-0.5) for a more flexible trend
         interval_width = 0.80
     )
 
@@ -25,7 +25,7 @@ def _fit(series: pd.Series) -> Prophet:
 
 
 def _predict(model: Prophet, dates: pd.DatetimeIndex) -> pd.DataFrame:
-    fc = model.predict(pd.DataFrame({|ds: dates}))[["ds", "yhat", "yhat_lower", yhat_upper]]
+    fc = model.predict(pd.DataFrame({"ds": dates}))[["ds", "yhat", "yhat_lower", "yhat_upper"]]
     cols = ["yhat", "yhat_lower", "yhat_upper"]
     fc[cols] = fc[cols].clip(lower=0) 
     return fc
@@ -58,7 +58,7 @@ def run_prophet(data: pd.Series) -> dict:
     }
 
 
-if _name_ == "__main__":
+if __name__ == "__main__":
      # from pipeline import load_sector_series      # <- your cleaning code
     # data = load_sector_series("household")
     # import json; print(json.dumps(run_prophet(data), indent=2))

@@ -4,70 +4,72 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Rice stock outlook</title>
-<script src="https://cdn.tailwindcss.com"></script>
-<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<style>
-  body { font-family: 'IBM Plex Sans', system-ui, sans-serif; font-variant-numeric: tabular-nums; }
-  button:focus-visible, select:focus-visible { outline: 2px solid #7aa2f7; outline-offset: 2px; }
-</style>
+<link href="index.css" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/apexcharts"></script>
 </head>
-<body class="bg-[#0b1017] text-slate-200 min-h-screen">
-<main class="max-w-6xl mx-auto px-4 py-6">
+<body>
+<main class="page">
 
-  <header class="flex flex-wrap items-end justify-between gap-4 mb-5">
+  <header class="header">
     <div>
-      <h1 class="text-xl font-semibold text-white">Philippine rice stock outlook</h1>
-      <p class="text-sm text-slate-400">Monthly stock by sector, with a 4-month forecast against the buffer level</p>
+      <h1 class="title">Philippine rice stock outlook</h1>
+      <p class="subtitle">Monthly stock by sector, with a 4-month forecast against the buffer level</p>
     </div>
-    <div class="flex flex-wrap items-center gap-3">
-      <div id="tabs" class="flex rounded-lg bg-[#131b26] p-1"></div>
-      <select id="model" class="rounded-lg bg-[#131b26] text-sm px-3 py-2 border border-slate-700">
+    <div class="controls">
+      <div id="tabs" class="tabs"></div>
+      <select id="model" class="select">
         <option value="arima">ARIMA</option>
         <option value="prophet">Prophet</option>
         <option value="lstm">LSTM</option>
       </select>
+      <a href="/evaluation.html" class="select" style="text-decoration:none;display:inline-flex;align-items:center">Evaluation</a>
+      <a href="/admin.html" class="select" style="text-decoration:none;display:inline-flex;align-items:center">Admin</a>
     </div>
   </header>
 
-  <div id="alert" class="hidden rounded-lg px-4 py-3 mb-5 text-sm border"></div>
-  <div id="months" class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5"></div>
+  <div id="alert" class="banner" hidden></div>
+  <div id="months" class="month-grid"></div>
+  <section id="stats" class="stat-grid"></section>
 
-  <section class="grid grid-cols-2 md:grid-cols-4 gap-3 mb-5" id="stats"></section>
-
-  <section class="rounded-xl bg-[#111823] border border-slate-800 p-4 relative">
-    <div id="status" class="hidden absolute inset-0 z-10 flex items-center justify-center rounded-xl bg-[#111823]/90 text-sm text-slate-300 text-center px-6"></div>
-    <div id="chart" style="min-height:460px"></div>
+  <section class="card chart-card">
+    <div id="status" class="status" hidden></div>
+    <div id="chart" class="chart"></div>
+    <p class="subtitle" style="margin:12px 0 0">Shaded bands mark the Rice Tariffication Law periods: pre-RTL (2010 to 2018), the 2019 transition year, and post-RTL (2020 onward). Forecasts use the full history. Accuracy by period comes from the evaluation script (evaluate_rtl.py).</p>
   </section>
 
 </main>
 
 <script>
-const API = "/api/forecast"; // if you open the file directly, use "http://127.0.0.1:8000/api/forecast"
+const API = "/api/forecast"; // if you open the file directly, use "http://127.0.0.1:8001/api/forecast"
 const SECTORS = [["household", "Household"], ["commercial", "Commercial"], ["nfa", "NFA"]];
-const ALERT_STYLE = {
-  critical: "bg-red-500/10 border-red-500/40 text-red-300",
-  watch:    "bg-amber-500/10 border-amber-500/40 text-amber-300",
-  normal:   "bg-emerald-500/10 border-emerald-500/30 text-emerald-300",
-};
-const COLORS = { actual: "#7aa2f7", holdout: "#bb9af7", forecast: "#e0af68", threshold: "#f7768e" };
+const LEVEL_LABEL = { critical: "Critical", watch: "Watch", normal: "Normal" };
+
+// Colors come from index.css (the --chart-* and other variables), so they are only defined there.
+const css = getComputedStyle(document.documentElement);
+const color = (name) => css.getPropertyValue(name).trim();
 
 const state = { sector: "household", model: "arima" };
 const $ = (id) => document.getElementById(id);
 const fmt = (n) => new Intl.NumberFormat("en-PH", { maximumFractionDigits: 0 }).format(n);
 const ts = (d) => new Date(d + "T00:00:00Z").getTime();
+const fm = (d) => new Date(d + "T00:00:00Z").toLocaleString("en", { month: "short", year: "numeric", timeZone: "UTC" });
 let chart;
+// Shaded policy-period band with a label (Rice Tariffication Law: pre-RTL, 2019 transition year, post-RTL)
+const band = (from, to, text, fill, opacity) => ({
+  x: ts(from), x2: ts(to), fillColor: fill, opacity, borderColor: "transparent",
+  label: { text, orientation: "horizontal", textAnchor: "start", offsetX: 6, borderColor: "transparent",
+           style: { color: color("--text-muted"), background: "transparent", fontSize: "11px" } },
+});
 
 function renderTabs() {
   $("tabs").innerHTML = SECTORS.map(([id, label]) => `
-    <button data-id="${id}" aria-pressed="${state.sector === id}"
-      class="px-4 py-1.5 text-sm rounded-md transition-colors ${state.sector === id ? "bg-slate-700 text-white" : "text-slate-400 hover:text-white"}">
-      ${label}</button>`).join("");
+    <button class="tab ${state.sector === id ? "is-active" : ""}" data-id="${id}" aria-pressed="${state.sector === id}">${label}</button>`).join("");
   $("tabs").querySelectorAll("button").forEach((b) => b.onclick = () => { state.sector = b.dataset.id; renderTabs(); load(); });
 }
 
 function setStatus(msg) {
-  $("status").classList.toggle("hidden", !msg);
+  $("status").hidden = !msg;
   $("status").textContent = msg || "";
 }
 
@@ -86,72 +88,74 @@ async function load() {
 function render(p) {
   // Alert banner
   const a = $("alert");
-  a.className = `rounded-lg px-4 py-3 mb-5 text-sm border ${ALERT_STYLE[p.alert.level]}`;
+  a.hidden = false;
+  a.className = `banner banner--${p.alert.level}`;
   a.textContent = p.alert.message;
 
-  // Metric cards
+  // Metric cards (the first card is the solid indigo one)
   const last = p.history[p.history.length - 1];
-  const stat = (label, value, sub = "") => `
-    <div class="rounded-xl bg-[#111823] border border-slate-800 px-4 py-3">
-      <div class="text-xs text-slate-400">${label}</div>
-      <div class="text-lg font-semibold text-white">${value}</div>
-      <div class="text-xs text-slate-500">${sub}</div>
+  const stat = (label, value, sub = "", primary = false) => `
+    <div class="card stat ${primary ? "stat--primary" : ""}">
+      <div class="stat__label">${label}</div>
+      <div class="stat__value">${value}</div>
+      <div class="stat__sub">${sub}</div>
     </div>`;
-
-  const fm = (d) => new Date(d + "T00:00:00Z").toLocaleString("en", { month: "short", year: "numeric", timeZone: "UTC" });
-  const hold = `${fm(p.test_predictions[0].date)} - ${fm(p.test_predictions[p.test_predictions.length - 1].date)} holdout`;
-
+  const hold = `${fm(p.test_predictions[0].date)} – ${fm(p.test_predictions[p.test_predictions.length - 1].date)} holdout`;
   $("stats").innerHTML =
-    stat("Latest actual", fmt(last.value), `${last.date.slice(0, 7)} · ${p.unit}`) +
+    stat("Latest actual", fmt(last.value), `${last.date.slice(0, 7)} · ${p.unit}`, true) +
     stat("MAE", fmt(p.metrics.mae), hold) +
     stat("RMSE", fmt(p.metrics.rmse), hold) +
     stat("MAPE", p.metrics.mape.toFixed(2) + "%", hold);
 
-  const month_style = { critical: "border-red-500/40 text-red-300", watch: "border-amber-500/40 text-amber-300", normal: "border-emerald-500/30 text-emerald-300" };
-  const month_label = { critical: "Critical", watch: "Watch", normal: "Normal" };
+  // Status of each forecasted month
   $("months").innerHTML = p.alert.months.map((m) => `
-    <div class="rounded-xl bg-[#111823] border px-4 py-3 ${month_style[m.level]}">
-      <div class="text-xs text-slate-400">${fm(m.date)} forecast</div>
-      <div class="text-lg font-semibold">${fmt(m.yhat)}</div>
-      <div class="text-xs">${month_label[m.level]}</div>
+    <div class="card month">
+      <div class="month__label">${fm(m.date)} forecast</div>
+      <div class="month__value">${fmt(m.yhat)}</div>
+      <span class="pill pill--${m.level}">${LEVEL_LABEL[m.level]}</span>
     </div>`).join("");
 
-  // Series. Forecast/holdout lines start at the last known actual so the lines connect.
+  // Series: each line shows only its own months (no actual value is added to Holdout or Forecast)
   const hist = p.history.map((r) => [ts(r.date), r.value]);
   const holdStart = p.test_predictions[0].date;
-  const prior = p.history.filter((r) => r.date < holdStart).pop();
-  const holdout = [[ts(prior.date), prior.value], ...p.test_predictions.map((r) => [ts(r.date), r.yhat])];
+  const prior = p.history.filter((r) => r.date < holdStart).pop(); 
+  const holdout = [[ts(prior.date), prior.value], ...p.test_predictions.map((r) => [ts(r.date), r.yhat])]; 
   const future = [[ts(last.date), last.value], ...p.future_forecast.map((r) => [ts(r.date), r.yhat])];
 
   const allY = [...hist, ...holdout, ...future].map((pt) => pt[1]).concat(p.threshold);
   const yMin = Math.min(...allY) * 0.9, yMax = Math.max(...allY) * 1.05;
 
   const options = {
-    chart: { type: "line", height: 460, background: "transparent", foreColor: "#94a3b8",
+    chart: { type: "line", height: 460, background: "transparent", foreColor: color("--text-muted"),
              toolbar: { autoSelected: "zoom" }, animations: { enabled: false } },
-    theme: { mode: "dark" },
+    theme: { mode: "light" },
     series: [
       { name: "Actual", data: hist },
       { name: "Holdout prediction", data: holdout },
       { name: "Forecast", data: future },
     ],
-    colors: [COLORS.actual, COLORS.holdout, COLORS.forecast],
+    colors: [color("--chart-actual"), color("--chart-holdout"), color("--chart-forecast")],
     stroke: { width: [2, 2, 2.5], dashArray: [0, 4, 4], curve: "straight" },
     markers: { size: 0, hover: { size: 4 } },
-    grid: { borderColor: "#1c2633", strokeDashArray: 0 },
-    xaxis: { type: "datetime", labels: { datetimeUTC: true }, axisBorder: { color: "#1c2633" } },
+    grid: { borderColor: color("--grid"), strokeDashArray: 0 },
+    xaxis: { type: "datetime", labels: { datetimeUTC: true }, axisBorder: { color: color("--border") } },
     yaxis: { min: yMin, max: yMax, labels: { formatter: (v) => fmt(v) },
-             title: { text: p.unit, style: { color: "#64748b", fontWeight: 400 } } },
-    tooltip: { theme: "dark", shared: true, x: { format: "MMM yyyy" }, y: { formatter: (v) => v == null ? "" : fmt(v) } },
-    legend: { position: "top", horizontalAlign: "left", labels: { colors: "#cbd5e1" } },
+             title: { text: p.unit, style: { color: color("--text-muted"), fontWeight: 400 } } },
+    tooltip: { theme: "light", shared: true, x: { format: "MMM yyyy" }, y: { formatter: (v) => v == null ? "" : fmt(v) } },
+    legend: { position: "top", horizontalAlign: "left", labels: { colors: color("--chart-label") } },
     annotations: {
       yaxis: [{
-        y: p.threshold, borderColor: COLORS.threshold, strokeDashArray: 0, borderWidth: 2,
+        y: p.threshold, borderColor: color("--chart-threshold"), strokeDashArray: 0, borderWidth: 2,
         label: { text: `Critical buffer: ${fmt(p.threshold)}`, position: "left", textAnchor: "start",
-                 style: { color: "#fff", background: COLORS.threshold } },
+                 style: { color: "#fff", background: color("--chart-threshold") } },
       }],
-      xaxis: [{ x: ts(holdStart), x2: ts(p.future_forecast[p.future_forecast.length - 1].date),
-                fillColor: "#7aa2f7", opacity: 0.06, borderColor: "transparent" }],
+      xaxis: [
+        band("2010-01-01", "2019-01-01", "Pre-RTL (2010 to 2018)", color("--primary"), 0.03),
+        band("2019-01-01", "2020-01-01", "2019", "#8D90A4", 0.25),
+        band("2020-01-01", p.future_forecast[p.future_forecast.length - 1].date, "Post-RTL (2020 onward)", "#ffffff", 0),
+        { x: ts(holdStart), x2: ts(p.future_forecast[p.future_forecast.length - 1].date),
+          fillColor: color("--primary"), opacity: 0.06, borderColor: "transparent" },
+      ],
     },
   };
 

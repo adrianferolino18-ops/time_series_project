@@ -1,0 +1,204 @@
+:root {
+  /* page and text */
+  --page: #E9EBF3;
+  --card: #FFFFFF;
+  --text: #1C1D2B;
+  --text-soft: #6B6E85;
+  --text-muted: #8D90A4;
+  --text-faint: #B2B5C4;
+  --border: #E3E5EF;
+  --grid: #EEF0F6;
+
+  /* main accent */
+  --primary: #4B4EF2;
+  --primary-glow: rgba(75, 78, 242, 0.35);
+
+  /* chart lines (used by ApexCharts in index.html) */
+  --chart-actual: #4B4EF2;
+  --chart-holdout: #9AA0BC;
+  --chart-forecast: #F59E0B;
+  --chart-threshold: #EF4444;
+  --chart-label: #4A4C63;
+
+  /* alert levels: banner (bg, border, text) and pill (bg, text) */
+  --critical-bg: #FFECEC;  --critical-border: #FFC9C9;  --critical-text: #C92A2A;
+  --critical-pill-bg: #FFE3E3;  --critical-pill-text: #D6293A;
+  --watch-bg: #FFF5E0;     --watch-border: #FFD9A0;     --watch-text: #9A5B00;
+  --watch-pill-bg: #FFF0D1;     --watch-pill-text: #A15C00;
+  --normal-bg: #E8F9EA;    --normal-border: #BDEBC2;    --normal-text: #1B7F37;
+  --normal-pill-bg: #D9F7DD;    --normal-pill-text: #1B7F37;
+
+  /* sizes */
+  --radius-card: 20px;
+  --radius-control: 12px;
+  --shadow-card: 0 1px 2px rgba(20, 20, 60, 0.06);
+  --font: 'IBM Plex Sans', system-ui, sans-serif;
+}
+
+/* 2. BASE ------------------------------------------------------------------ */
+*, *::before, *::after { box-sizing: border-box; }
+
+body, h1, p { margin: 0; }
+
+body {
+  min-height: 100vh;
+  background: var(--page);
+  color: var(--text);
+  font-family: var(--font);
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+}
+
+button, select { font: inherit; color: inherit; }
+button { border: 0; background: none; cursor: pointer; }
+
+button:focus-visible, select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+
+[hidden] { display: none !important; }
+
+/* 3. LAYOUT ---------------------------------------------------------------- */
+.page {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 1.5rem 1rem;
+}
+
+.header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 1.25rem;
+}
+
+.title { font-size: 1.5rem; line-height: 2rem; font-weight: 600; }
+.subtitle { font-size: 0.875rem; color: var(--text-muted); }
+
+.stat-grid,
+.month-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.75rem;
+  margin-bottom: 1.25rem;
+}
+
+@media (min-width: 768px) {
+  .stat-grid,
+  .month-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+
+/* 4. HEADER CONTROLS (sector tabs and model dropdown) ---------------------- */
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.tabs {
+  display: flex;
+  padding: 0.25rem;
+  background: var(--card);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-card);
+}
+
+.tab {
+  padding: 0.5rem 1rem;
+  font-size: 0.875rem;
+  color: var(--text-soft);
+  border-radius: 0.5rem;
+  transition: color 0.15s, background-color 0.15s;
+}
+.tab:hover { color: var(--text); }
+.tab.is-active {
+  background: var(--primary);
+  color: #fff;
+  box-shadow: 0 4px 10px -2px var(--primary-glow);
+}
+
+.select {
+  padding: 0.625rem 0.75rem;
+  font-size: 0.875rem;
+  background: var(--card);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-control);
+  box-shadow: var(--shadow-card);
+}
+
+/* 5. ALERT BANNER ---------------------------------------------------------- */
+.banner {
+  margin-bottom: 1.25rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.875rem;
+  font-weight: 500;
+  border: 1px solid;
+  border-radius: var(--radius-control);
+}
+.banner--critical { background: var(--critical-bg); border-color: var(--critical-border); color: var(--critical-text); }
+.banner--watch    { background: var(--watch-bg);    border-color: var(--watch-border);    color: var(--watch-text); }
+.banner--normal   { background: var(--normal-bg);   border-color: var(--normal-border);   color: var(--normal-text); }
+
+/* 6. CARDS ----------------------------------------------------------------- */
+.card {
+  background: var(--card);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
+}
+
+/* metric card (Latest actual, MAE, RMSE, MAPE) */
+.stat { padding: 1rem 1.25rem; }
+.stat__label { font-size: 0.75rem; color: var(--text-muted); }
+.stat__value { font-size: 1.5rem; line-height: 2rem; font-weight: 600; color: var(--text); }
+.stat__sub   { font-size: 0.75rem; color: var(--text-faint); }
+
+.stat--primary { background: var(--primary); }
+.stat--primary .stat__label { color: rgba(255, 255, 255, 0.8); }
+.stat--primary .stat__value { color: #fff; }
+.stat--primary .stat__sub   { color: rgba(255, 255, 255, 0.7); }
+
+/* forecast month card */
+.month { padding: 1rem 1.25rem; }
+.month__label { font-size: 0.75rem; color: var(--text-muted); }
+.month__value { margin-bottom: 0.5rem; font-size: 1.25rem; line-height: 1.75rem; font-weight: 600; }
+
+/* status pill (Critical / Watch / Normal) */
+.pill {
+  display: inline-block;
+  padding: 0.125rem 0.625rem;
+  font-size: 0.75rem;
+  font-weight: 500;
+  border-radius: 999px;
+}
+.pill--critical { background: var(--critical-pill-bg); color: var(--critical-pill-text); }
+.pill--watch    { background: var(--watch-pill-bg);    color: var(--watch-pill-text); }
+.pill--normal   { background: var(--normal-pill-bg);   color: var(--normal-pill-text); }
+
+/* 7. CHART ----------------------------------------------------------------- */
+.chart-card {
+  position: relative;
+  padding: 1.25rem;
+}
+
+.chart { min-height: 460px; }
+
+/* loading / error message that covers the chart */
+.status {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 1.5rem;
+  font-size: 0.875rem;
+  text-align: center;
+  color: var(--text-soft);
+  background: rgba(255, 255, 255, 0.9);
+  border-radius: var(--radius-card);
+}

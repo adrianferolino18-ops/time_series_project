@@ -69,7 +69,7 @@ def _to_monthly_series(block: pd.DataFrame) -> pd.Series:
     return series
 
 
-def load_sector_series(sector: str, path: str = XLSX_PATH) -> pd.Series:
+def load_sector_series_xlsx(sector: str, path: str = XLSX_PATH) -> pd.Series:
     """sector: 'household' | 'commercial' | 'nfa' -> clean monthly Series, DatetimeIndex freq='MS'."""
     sector = sector.lower()
     if sector not in SECTOR_LABELS:
@@ -79,8 +79,14 @@ def load_sector_series(sector: str, path: str = XLSX_PATH) -> pd.Series:
     return _to_monthly_series(block)
 
 
+def load_sector_series(sector: str) -> pd.Series:
+    """What the app and models use: the series stored in the database (stock_records)."""
+    import db
+    return db.sector_series(sector.lower())
+
+
 if __name__ == "__main__":
     for name in SECTOR_LABELS:
-        s = load_sector_series(name)
+        s = load_sector_series_xlsx(name)
         print(name, "->", len(s), "months,", s.index[0].date(), "to", s.index[-1].date())
         print(s.tail(3), "\n")
